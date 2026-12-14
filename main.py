@@ -52,6 +52,14 @@ class ProformaRequest(BaseModel):
     subject_property: SubjectProperty
     comps: List[Comp] = Field(default_factory=list)
     pending_comps: List[Comp] = Field(default_factory=list)
+    # Weighted ARV from the deal-analysis MCP's calculate_arv. Optional so
+    # existing callers are unaffected; when omitted, B9/H7 keep the template values.
+    weighted_arv: int | float | None = None
+
+
+# Same cells as the proforma app (app/services/dropbox_client.py).
+WEIGHTED_ARV_CELL = "B9"
+MODEL_ARV_CELL = "H7"  # fixed copy of the model's ARV; stays put if a rep edits B9
 
 
 def get_dropbox_client():
@@ -103,6 +111,13 @@ async def populate_proforma(data: ProformaRequest):
     try:
         workbook = load_workbook(BytesIO(file_bytes))
         sheet = workbook.active
+
+        # Weighted ARV — written exactly as the proforma app does: whole
+        # dollars into B9 and a fixed copy into H7. Left untouched when not
+        # provided (the template has a placeholder in B9).
+        if data.weighted_arv is not None:
+            sheet[WEIGHTED_ARV_CELL] = int(round(data.weighted_arv))
+            sheet[MODEL_ARV_CELL] = int(round(data.weighted_arv))
 
         # Subject property
         sheet["B16"] = data.subject_property.address
