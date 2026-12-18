@@ -55,6 +55,15 @@ class ProformaRequest(BaseModel):
     # Weighted ARV from the deal-analysis MCP's calculate_arv. Optional so
     # existing callers are unaffected; when omitted, B9/H7 keep the template values.
     weighted_arv: int | float | None = None
+    # The model ARV for H7, the fixed copy. Sent by the deal-analysis MCP so
+    # H7 only changes when the ARV was recalculated from new information
+    # (subject or comp specs, condition, exclusions, a fresh calculation) —
+    # not when a recalculation only undid earlier corrections. B9 always gets
+    # weighted_arv.
+    #   omitted        → H7 = weighted_arv (old behaviour, for older callers)
+    #   a number       → H7 = model_arv
+    #   null           → H7 left as it is
+    model_arv: int | float | None = None
 
 
 # Same cells as the proforma app (app/services/dropbox_client.py).
@@ -117,6 +126,14 @@ async def populate_proforma(data: ProformaRequest):
         # provided (the template has a placeholder in B9).
         if data.weighted_arv is not None:
             sheet[WEIGHTED_ARV_CELL] = int(round(data.weighted_arv))
+
+        # H7 — see model_arv above. "Was model_arv sent at all" is told apart
+        # from "sent as null" (pydantic v2: model_fields_set; v1: __fields_set__).
+        fields_sent = getattr(data, "model_fields_set", None) or getattr(data, "__fields_set__", set())
+        if "model_arv" in fields_sent:
+            if data.model_arv is not None:
+                sheet[MODEL_ARV_CELL] = int(round(data.model_arv))
+        elif data.weighted_arv is not None:
             sheet[MODEL_ARV_CELL] = int(round(data.weighted_arv))
 
         # Subject property
